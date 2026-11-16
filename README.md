@@ -1,7 +1,4 @@
-# Lauterbach TRACE32 MCP Support (Preview)
-
-> [!NOTE]  
-> This is an early development preview. The implementation is still evolving and may change in future releases.
+# Lauterbach TRACE32® MCP Server
 
 `t32mcp` is the official MCP server by [Lauterbach](https://lauterbach.com) which gives AI agents access to [TRACE32 PowerView](https://www.lauterbach.com/products/software/trace32-powerview).
 It provides the following tools:

@@ -393,34 +393,57 @@ fn remote_mcp(
         }
 
         let mut responses: Vec<serde_json::Value> = Vec::new();
+        let mut code = 200;
         for message in
             Deserializer::from_reader(request.as_reader()).into_iter::<mcp::JsonrpcMessage>()
         {
             match &message {
-                Ok(msg) => {
-                    if let mcp::JsonrpcMessage::Request(req) = msg {
+                Ok(msg) => match msg {
+                    mcp::JsonrpcMessage::Request(req) => {
                         let response = process_request(req, &mut ctx);
                         responses.push(response);
-                    } else {
-                        eprintln!("request expected, but got: {:?}", msg);
                     }
+                    mcp::JsonrpcMessage::Notification(notification) => {
+                        let n = notification.method.as_str();
+                        code = match n {
+                            "notifications/initialized" => 202,
+                            _ => {
+                                eprintln!("notification not supported: {n}");
+                                400
+                            }
+                        };
+                    }
+                    _ => {
+                        eprintln!("message type not supported: {:?}", msg);
+                        code = 400;
+                    }
+                },
+                Err(e) => {
+                    eprintln!("error parsing JSON-RPC message: {e}");
+                    code = 400;
                 }
-                Err(e) => eprintln!("error parsing JSON-RPC message: {e}"),
             }
         }
 
         // NOTE: Not tested yet because no server-side events yet implemented
         responses.extend(ctx.event_queue.drain(..));
 
-        let body = match responses.len() {
-            0 => String::new(),
-            1 => serde_json::to_string(&responses[0]).unwrap(),
-            _ => serde_json::to_string(&responses).unwrap(),
-        };
+        if responses.is_empty() {
+            let response = tiny_http::Response::empty(code);
+            http_respond(request, response, &cors);
+        } else {
+            let body = if responses.len() == 1 {
+                serde_json::to_string(&responses[0]).unwrap()
+            } else {
+                serde_json::to_string(&responses).unwrap()
+            };
 
-        let response = tiny_http::Response::from_string(body)
-            .with_header(http_into_header("Content-Type", "application/json"));
-        http_respond(request, response, &cors);
+            let response = tiny_http::Response::from_string(body)
+                .with_header(http_into_header("Content-Type", "application/json"))
+                .with_status_code(code);
+
+            http_respond(request, response, &cors);
+        }
     }
 
     ExitCode::SUCCESS
